@@ -600,11 +600,83 @@ async def get_session(session_id: str):
 
 @api_router.delete("/sessions/{session_id}")
 async def delete_session(session_id: str):
-    """Delete a session"""
+    """Delete a session and its associated S3 files"""
+    # Get session to retrieve S3 keys
+    session = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    # Delete S3 files if they exist
+    s3_keys = [
+        session.get("s3_transcript_key"),
+        session.get("s3_soap_note_key"),
+        session.get("s3_diagnoses_key"),
+        session.get("s3_drug_interactions_key"),
+        session.get("s3_clinical_summary_key")
+    ]
+    
+    for s3_key in s3_keys:
+        if s3_key:
+            try:
+                s3_client.delete_object(Bucket=S3_BUCKET_NAME, Key=s3_key)
+                logger.info(f"Deleted S3 file: {s3_key}")
+            except Exception as e:
+                logger.warning(f"Failed to delete S3 file {s3_key}: {e}")
+    
+    # Delete audio file if exists
+    if session.get("audio_filename"):
+        audio_s3_key = f"audio-uploads/{session_id}{Path(session['audio_filename']).suffix}"
+        try:
+            s3_client.delete_object(Bucket=S3_BUCKET_NAME, Key=audio_s3_key)
+            logger.info(f"Deleted audio from S3: {audio_s3_key}")
+        except Exception as e:
+            logger.warning(f"Failed to delete audio from S3: {e}")
+    
+    # Delete from MongoDB
     result = await db.sessions.delete_one({"id": session_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Session not found")
-    return {"message": "Session deleted successfully"}
+    
+    return {"message": "Session and associated S3 files deleted successfully"}
+
+@api_router.get("/sessions/{session_id}/s3-file/{file_type}")
+async def get_s3_file(session_id: str, file_type: str):
+    """Retrieve a specific file from S3 for a session
+    
+    file_type can be: transcript, soap_note, diagnoses, drug_interactions, clinical_summary
+    """
+    # Get session
+    session = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    # Map file type to S3 key
+    key_mapping = {
+        "transcript": session.get("s3_transcript_key"),
+        "soap_note": session.get("s3_soap_note_key"),
+        "diagnoses": session.get("s3_diagnoses_key"),
+        "drug_interactions": session.get("s3_drug_interactions_key"),
+        "clinical_summary": session.get("s3_clinical_summary_key")
+    }
+    
+    s3_key = key_mapping.get(file_type)
+    if not s3_key:
+        raise HTTPException(status_code=404, detail=f"S3 file not found for type: {file_type}")
+    
+    try:
+        # Get file from S3
+        response = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=s3_key)
+        content = response['Body'].read().decode('utf-8')
+        
+        # Return appropriate content type
+        if file_type == "clinical_summary":
+            return JSONResponse(content={"content": content, "s3_key": s3_key})
+        else:
+            return JSONResponse(content={"data": json.loads(content), "s3_key": s3_key})
+    
+    except ClientError as e:
+        logger.error(f"Failed to retrieve from S3: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to retrieve file from S3: {str(e)}")
 
 @api_router.post("/sessions/{session_id}/upload-audio")
 async def upload_audio(session_id: str, file: UploadFile = File(...)):
