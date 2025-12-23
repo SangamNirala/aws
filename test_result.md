@@ -115,7 +115,7 @@ backend:
     status_history:
       - working: "NA"
         agent: "main"
-        comment: "Switched from AWS Transcribe to Gemini for audio transcription. Using transcribe_audio_with_gemini() function that uses Gemini's multimodal capabilities for accurate medical transcription with speaker identification"
+        comment: "Switched from AWS Transcribe to Gemini for audio transcription. Using transcribe_audio_with_gemini() function that uses Gemini's multimodal capabilities for accurate medical transcription with speaker identification. Backend .env file configured with all credentials including GEMINI_API_KEY and AWS credentials for S3 storage. Health check shows both Gemini and S3 are properly configured. Ready for testing."
 
   - task: "S3 Storage Integration"
     implemented: true
