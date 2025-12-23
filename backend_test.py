@@ -15,7 +15,7 @@ import math
 from pathlib import Path
 
 # Backend URL from frontend .env
-BACKEND_URL = "https://gemini-transcribe.preview.emergentagent.com/api"
+BACKEND_URL = "https://dual-engine-boot.preview.emergentagent.com/api"
 
 class MediScribeBackendTester:
     def __init__(self):
