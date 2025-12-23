@@ -665,31 +665,64 @@ async def process_session(session_id: str):
         logger.info(f"Transcribing audio for session {session_id} using AWS Transcribe")
         transcript = await transcribe_audio_with_aws(file_path, language)
         
+        # Upload transcript to S3
+        transcript_s3_key = f"sessions/{session_id}/transcript.json"
+        transcript_data = [seg.model_dump() for seg in transcript]
+        await upload_json_to_s3(transcript_data, transcript_s3_key)
+        logger.info(f"Transcript uploaded to S3: {transcript_s3_key}")
+        
         # Step 2: Generate SOAP note
         logger.info(f"Generating SOAP note for session {session_id}")
         soap_note = await generate_soap_note(transcript, language)
+        
+        # Upload SOAP note to S3
+        soap_s3_key = f"sessions/{session_id}/soap_note.json"
+        await upload_json_to_s3(soap_note.model_dump(), soap_s3_key)
+        logger.info(f"SOAP note uploaded to S3: {soap_s3_key}")
         
         # Step 3: Generate differential diagnoses
         logger.info(f"Generating diagnoses for session {session_id}")
         diagnoses = await generate_diagnoses(transcript, soap_note)
         
+        # Upload diagnoses to S3
+        diagnoses_s3_key = f"sessions/{session_id}/diagnoses.json"
+        diagnoses_data = [d.model_dump() for d in diagnoses]
+        await upload_json_to_s3(diagnoses_data, diagnoses_s3_key)
+        logger.info(f"Diagnoses uploaded to S3: {diagnoses_s3_key}")
+        
         # Step 4: Check drug interactions
         logger.info(f"Checking drug interactions for session {session_id}")
         drug_interactions = await check_drug_interactions(soap_note)
+        
+        # Upload drug interactions to S3
+        drug_interactions_s3_key = f"sessions/{session_id}/drug_interactions.json"
+        drug_interactions_data = [di.model_dump() for di in drug_interactions]
+        await upload_json_to_s3(drug_interactions_data, drug_interactions_s3_key)
+        logger.info(f"Drug interactions uploaded to S3: {drug_interactions_s3_key}")
         
         # Step 5: Generate clinical summary
         logger.info(f"Generating clinical summary for session {session_id}")
         clinical_summary = await generate_clinical_summary(transcript, soap_note, diagnoses)
         
-        # Update session with results
+        # Upload clinical summary to S3
+        clinical_summary_s3_key = f"sessions/{session_id}/clinical_summary.txt"
+        await upload_text_to_s3(clinical_summary, clinical_summary_s3_key)
+        logger.info(f"Clinical summary uploaded to S3: {clinical_summary_s3_key}")
+        
+        # Update session with results (store both content and S3 keys)
         await db.sessions.update_one(
             {"id": session_id},
             {"$set": {
-                "transcript": [seg.model_dump() for seg in transcript],
+                "transcript": transcript_data,
                 "soap_note": soap_note.model_dump(),
-                "diagnoses": [d.model_dump() for d in diagnoses],
-                "drug_interactions": [di.model_dump() for di in drug_interactions],
+                "diagnoses": diagnoses_data,
+                "drug_interactions": drug_interactions_data,
                 "clinical_summary": clinical_summary,
+                "s3_transcript_key": transcript_s3_key,
+                "s3_soap_note_key": soap_s3_key,
+                "s3_diagnoses_key": diagnoses_s3_key,
+                "s3_drug_interactions_key": drug_interactions_s3_key,
+                "s3_clinical_summary_key": clinical_summary_s3_key,
                 "status": "completed",
                 "updated_at": datetime.now(timezone.utc).isoformat()
             }}
