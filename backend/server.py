@@ -148,6 +148,33 @@ def deserialize_session(doc: dict) -> dict:
         doc['updated_at'] = datetime.fromisoformat(doc['updated_at'])
     return doc
 
+# S3 Storage Helper Functions
+async def upload_to_s3(content: str, s3_key: str, content_type: str = "application/json") -> str:
+    """Upload content to S3 and return the S3 key"""
+    try:
+        s3_client.put_object(
+            Bucket=S3_BUCKET_NAME,
+            Key=s3_key,
+            Body=content.encode('utf-8'),
+            ContentType=content_type,
+            ServerSideEncryption='aws:kms',
+            SSEKMSKeyId=S3_KMS_KEY_ID
+        )
+        logger.info(f"Successfully uploaded to S3: {s3_key}")
+        return s3_key
+    except ClientError as e:
+        logger.error(f"Failed to upload to S3: {e}")
+        raise
+
+async def upload_json_to_s3(data: dict, s3_key: str) -> str:
+    """Upload JSON data to S3"""
+    json_content = json.dumps(data, indent=2)
+    return await upload_to_s3(json_content, s3_key, "application/json")
+
+async def upload_text_to_s3(text: str, s3_key: str) -> str:
+    """Upload text content to S3"""
+    return await upload_to_s3(text, s3_key, "text/plain")
+
 # Gemini API Integration
 async def transcribe_audio_with_gemini(file_path: str, language: str = "en") -> List[TranscriptSegment]:
     """Transcribe audio using Gemini's multimodal capabilities"""
