@@ -118,6 +118,12 @@ class Session(BaseModel):
     diagnoses: List[Diagnosis] = []
     drug_interactions: List[DrugInteraction] = []
     clinical_summary: Optional[str] = None
+    # S3 storage keys for all generated content
+    s3_transcript_key: Optional[str] = None
+    s3_soap_note_key: Optional[str] = None
+    s3_diagnoses_key: Optional[str] = None
+    s3_drug_interactions_key: Optional[str] = None
+    s3_clinical_summary_key: Optional[str] = None
     status: str = "created"  # created, processing, completed, error
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
