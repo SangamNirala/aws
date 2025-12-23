@@ -102,32 +102,20 @@
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
 
-user_problem_statement: "Integrate AWS Transcribe for speech-to-text transcription only, keeping all other services (SOAP, diagnosis, drug interactions, summaries) with Gemini. Store all AI-generated files (transcripts, SOAP notes, diagnoses, drug interactions, clinical summaries) in S3."
+user_problem_statement: "Use Gemini for audio transcription. Keep all other services (SOAP, diagnosis, drug interactions, summaries) with Gemini. Store all AI-generated files (transcripts, SOAP notes, diagnoses, drug interactions, clinical summaries) in S3."
 
 backend:
-  - task: "AWS Environment Configuration"
+  - task: "Gemini Transcription Integration"
     implemented: true
-    working: true
-    file: "backend/.env"
-    stuck_count: 0
-    priority: "high"
-    needs_retesting: false
-    status_history:
-      - working: true
-        agent: "main"
-        comment: "Added all AWS credentials and configuration variables including S3, Transcribe, Bedrock, HealthLake, and OpenSearch settings"
-
-  - task: "AWS Transcribe Integration"
-    implemented: true
-    working: true
+    working: "NA"
     file: "backend/server.py"
     stuck_count: 0
     priority: "high"
     needs_retesting: true
     status_history:
-      - working: true
+      - working: "NA"
         agent: "main"
-        comment: "Implemented transcribe_audio_with_aws() function that uploads audio to S3, uses AWS Transcribe Medical for transcription, polls for completion, parses results, and uses Gemini for speaker identification"
+        comment: "Switched from AWS Transcribe to Gemini for audio transcription. Using transcribe_audio_with_gemini() function that uses Gemini's multimodal capabilities for accurate medical transcription with speaker identification"
 
   - task: "S3 Storage Integration"
     implemented: true
