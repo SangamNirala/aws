@@ -1,4 +1,5 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, UploadFile, File, HTTPException, Form
+from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,10 +7,13 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Optional
 import uuid
 from datetime import datetime, timezone
-
+import aiofiles
+import tempfile
+import json
+from emergentintegrations.llm.chat import LlmChat, UserMessage, FileContentWithMimeType
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -19,52 +23,535 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
+# Gemini API Key
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
+
+# Create the main app
+app = FastAPI(title="MediScribe AI API")
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+# Uploads directory
+UPLOAD_DIR = ROOT_DIR / "uploads"
+UPLOAD_DIR.mkdir(exist_ok=True)
 
 # Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
+class SessionBase(BaseModel):
+    patient_name: Optional[str] = None
+    language: str = "en"  # en or hi
+    notes: Optional[str] = None
+
+class SessionCreate(SessionBase):
+    pass
+
+class TranscriptSegment(BaseModel):
+    speaker: str  # "Doctor" or "Patient"
+    text: str
+    timestamp: Optional[str] = None
+
+class SOAPNote(BaseModel):
+    subjective: str
+    objective: str
+    assessment: str
+    plan: str
+
+class DrugInteraction(BaseModel):
+    drug1: str
+    drug2: str
+    severity: str  # "high", "moderate", "low"
+    description: str
+
+class Diagnosis(BaseModel):
+    condition: str
+    confidence: float
+    reasoning: str
+    icd_code: Optional[str] = None
+
+class Session(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    patient_name: Optional[str] = None
+    language: str = "en"
+    notes: Optional[str] = None
+    audio_filename: Optional[str] = None
+    transcript: List[TranscriptSegment] = []
+    soap_note: Optional[SOAPNote] = None
+    diagnoses: List[Diagnosis] = []
+    drug_interactions: List[DrugInteraction] = []
+    clinical_summary: Optional[str] = None
+    status: str = "created"  # created, processing, completed, error
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class ProcessingStatus(BaseModel):
+    status: str
+    message: str
+    session_id: str
 
-# Add your routes to the router instead of directly to app
+# Helper function to convert datetime for MongoDB
+def serialize_session(session_dict: dict) -> dict:
+    if 'created_at' in session_dict and isinstance(session_dict['created_at'], datetime):
+        session_dict['created_at'] = session_dict['created_at'].isoformat()
+    if 'updated_at' in session_dict and isinstance(session_dict['updated_at'], datetime):
+        session_dict['updated_at'] = session_dict['updated_at'].isoformat()
+    return session_dict
+
+def deserialize_session(doc: dict) -> dict:
+    if 'created_at' in doc and isinstance(doc['created_at'], str):
+        doc['created_at'] = datetime.fromisoformat(doc['created_at'])
+    if 'updated_at' in doc and isinstance(doc['updated_at'], str):
+        doc['updated_at'] = datetime.fromisoformat(doc['updated_at'])
+    return doc
+
+# Gemini API Integration
+async def transcribe_audio_with_gemini(file_path: str, language: str = "en") -> List[TranscriptSegment]:
+    """Transcribe audio using Gemini's multimodal capabilities"""
+    try:
+        chat = LlmChat(
+            api_key=GEMINI_API_KEY,
+            session_id=f"transcribe-{uuid.uuid4()}",
+            system_message="""You are an expert medical transcription assistant. Your task is to:
+1. Transcribe the medical audio conversation accurately
+2. Identify speakers (Doctor and Patient)
+3. Format the output as a JSON array of objects with 'speaker', 'text', and 'timestamp' fields
+
+Be precise with medical terminology. If the audio is in Hindi, transcribe in Hindi but also provide English medical terms in parentheses.
+Return ONLY valid JSON array, no other text."""
+        ).with_model("gemini", "gemini-2.5-flash")
+
+        # Get mime type based on file extension
+        ext = Path(file_path).suffix.lower()
+        mime_types = {
+            '.wav': 'audio/wav',
+            '.mp3': 'audio/mp3',
+            '.mp4': 'audio/mp4',
+            '.m4a': 'audio/mp4',
+            '.flac': 'audio/flac',
+            '.ogg': 'audio/ogg',
+            '.webm': 'audio/webm'
+        }
+        mime_type = mime_types.get(ext, 'audio/wav')
+
+        audio_file = FileContentWithMimeType(
+            file_path=file_path,
+            mime_type=mime_type
+        )
+
+        lang_instruction = "The audio is in English." if language == "en" else "The audio is in Hindi. Please transcribe in Hindi with English medical terms in parentheses."
+        
+        message = UserMessage(
+            text=f"""Please transcribe this medical conversation between a doctor and patient. {lang_instruction}
+
+Return the transcript as a JSON array like this:
+[
+  {{"speaker": "Doctor", "text": "How are you feeling today?", "timestamp": "00:00"}},
+  {{"speaker": "Patient", "text": "I've been having headaches for three days.", "timestamp": "00:05"}}
+]
+
+Only return the JSON array, nothing else.""",
+            file_contents=[audio_file]
+        )
+
+        response = await chat.send_message(message)
+        
+        # Parse the JSON response
+        try:
+            # Clean the response - remove markdown code blocks if present
+            cleaned_response = response.strip()
+            if cleaned_response.startswith("```"):
+                cleaned_response = cleaned_response.split("```")[1]
+                if cleaned_response.startswith("json"):
+                    cleaned_response = cleaned_response[4:]
+            cleaned_response = cleaned_response.strip()
+            
+            transcript_data = json.loads(cleaned_response)
+            segments = [TranscriptSegment(**seg) for seg in transcript_data]
+            return segments
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse transcript JSON: {e}")
+            # Return a single segment with the raw text
+            return [TranscriptSegment(speaker="Unknown", text=response, timestamp="00:00")]
+            
+    except Exception as e:
+        logger.error(f"Transcription error: {e}")
+        raise HTTPException(status_code=500, detail=f"Transcription failed: {str(e)}")
+
+async def generate_soap_note(transcript: List[TranscriptSegment], language: str = "en") -> SOAPNote:
+    """Generate SOAP note from transcript using Gemini"""
+    try:
+        chat = LlmChat(
+            api_key=GEMINI_API_KEY,
+            session_id=f"soap-{uuid.uuid4()}",
+            system_message="""You are an expert medical documentation assistant. Generate accurate SOAP notes from medical conversations.
+Always return valid JSON with the exact structure specified."""
+        ).with_model("gemini", "gemini-2.5-flash")
+
+        transcript_text = "\n".join([f"{seg.speaker}: {seg.text}" for seg in transcript])
+        
+        message = UserMessage(
+            text=f"""Based on this medical conversation transcript, generate a comprehensive SOAP note:
+
+{transcript_text}
+
+Return ONLY a JSON object with this exact structure:
+{{
+  "subjective": "Patient's chief complaint, history of present illness, symptoms described by patient",
+  "objective": "Observable findings, vital signs mentioned, physical examination findings",
+  "assessment": "Clinical impression, differential diagnoses being considered",
+  "plan": "Treatment plan, medications prescribed, follow-up instructions, referrals"
+}}
+
+Be thorough and professional. Use proper medical terminology."""
+        )
+
+        response = await chat.send_message(message)
+        
+        # Parse the JSON response
+        cleaned_response = response.strip()
+        if cleaned_response.startswith("```"):
+            cleaned_response = cleaned_response.split("```")[1]
+            if cleaned_response.startswith("json"):
+                cleaned_response = cleaned_response[4:]
+        cleaned_response = cleaned_response.strip()
+        
+        soap_data = json.loads(cleaned_response)
+        return SOAPNote(**soap_data)
+        
+    except Exception as e:
+        logger.error(f"SOAP generation error: {e}")
+        raise HTTPException(status_code=500, detail=f"SOAP generation failed: {str(e)}")
+
+async def generate_diagnoses(transcript: List[TranscriptSegment], soap_note: SOAPNote) -> List[Diagnosis]:
+    """Generate differential diagnoses using Gemini"""
+    try:
+        chat = LlmChat(
+            api_key=GEMINI_API_KEY,
+            session_id=f"diagnosis-{uuid.uuid4()}",
+            system_message="""You are an expert clinical decision support system. Analyze medical information and provide differential diagnoses with confidence levels.
+Always return valid JSON array."""
+        ).with_model("gemini", "gemini-2.5-flash")
+
+        transcript_text = "\n".join([f"{seg.speaker}: {seg.text}" for seg in transcript])
+        
+        message = UserMessage(
+            text=f"""Based on this medical conversation and SOAP note, provide differential diagnoses:
+
+TRANSCRIPT:
+{transcript_text}
+
+SOAP NOTE:
+Subjective: {soap_note.subjective}
+Objective: {soap_note.objective}
+Assessment: {soap_note.assessment}
+Plan: {soap_note.plan}
+
+Return ONLY a JSON array with 3-5 differential diagnoses:
+[
+  {{
+    "condition": "Primary diagnosis name",
+    "confidence": 0.85,
+    "reasoning": "Clinical reasoning for this diagnosis",
+    "icd_code": "ICD-10 code if known"
+  }}
+]
+
+Order by confidence level (highest first). Be evidence-based in your reasoning."""
+        )
+
+        response = await chat.send_message(message)
+        
+        cleaned_response = response.strip()
+        if cleaned_response.startswith("```"):
+            cleaned_response = cleaned_response.split("```")[1]
+            if cleaned_response.startswith("json"):
+                cleaned_response = cleaned_response[4:]
+        cleaned_response = cleaned_response.strip()
+        
+        diagnoses_data = json.loads(cleaned_response)
+        return [Diagnosis(**d) for d in diagnoses_data]
+        
+    except Exception as e:
+        logger.error(f"Diagnosis generation error: {e}")
+        return []
+
+async def check_drug_interactions(soap_note: SOAPNote) -> List[DrugInteraction]:
+    """Check for drug interactions in the prescribed medications"""
+    try:
+        chat = LlmChat(
+            api_key=GEMINI_API_KEY,
+            session_id=f"drug-{uuid.uuid4()}",
+            system_message="""You are an expert pharmacologist. Analyze medications for potential drug interactions.
+Return valid JSON array of interactions found."""
+        ).with_model("gemini", "gemini-2.5-flash")
+
+        message = UserMessage(
+            text=f"""Analyze the treatment plan for any medications mentioned and check for potential drug interactions:
+
+ASSESSMENT: {soap_note.assessment}
+PLAN: {soap_note.plan}
+
+If medications are mentioned, check for interactions. Return a JSON array:
+[
+  {{
+    "drug1": "First drug name",
+    "drug2": "Second drug name",
+    "severity": "high/moderate/low",
+    "description": "Description of the interaction and clinical significance"
+  }}
+]
+
+If no medications are mentioned or no interactions found, return an empty array: []"""
+        )
+
+        response = await chat.send_message(message)
+        
+        cleaned_response = response.strip()
+        if cleaned_response.startswith("```"):
+            cleaned_response = cleaned_response.split("```")[1]
+            if cleaned_response.startswith("json"):
+                cleaned_response = cleaned_response[4:]
+        cleaned_response = cleaned_response.strip()
+        
+        interactions_data = json.loads(cleaned_response)
+        return [DrugInteraction(**i) for i in interactions_data]
+        
+    except Exception as e:
+        logger.error(f"Drug interaction check error: {e}")
+        return []
+
+async def generate_clinical_summary(transcript: List[TranscriptSegment], soap_note: SOAPNote, diagnoses: List[Diagnosis]) -> str:
+    """Generate a concise clinical summary"""
+    try:
+        chat = LlmChat(
+            api_key=GEMINI_API_KEY,
+            session_id=f"summary-{uuid.uuid4()}",
+            system_message="""You are an expert medical writer. Generate clear, concise clinical summaries."""
+        ).with_model("gemini", "gemini-2.5-flash")
+
+        diagnoses_text = "\n".join([f"- {d.condition} (Confidence: {d.confidence*100:.0f}%)" for d in diagnoses])
+        
+        message = UserMessage(
+            text=f"""Generate a brief clinical summary (2-3 paragraphs) based on:
+
+SOAP NOTE:
+Subjective: {soap_note.subjective}
+Objective: {soap_note.objective}
+Assessment: {soap_note.assessment}
+Plan: {soap_note.plan}
+
+DIFFERENTIAL DIAGNOSES:
+{diagnoses_text}
+
+Write a professional clinical summary suitable for medical records. Return only the summary text, no JSON."""
+        )
+
+        response = await chat.send_message(message)
+        return response.strip()
+        
+    except Exception as e:
+        logger.error(f"Summary generation error: {e}")
+        return "Clinical summary could not be generated."
+
+# API Routes
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "MediScribe AI API", "version": "1.0.0"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+@api_router.get("/health")
+async def health_check():
+    return {"status": "healthy", "gemini_configured": bool(GEMINI_API_KEY)}
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
+@api_router.post("/sessions", response_model=Session)
+async def create_session(session_data: SessionCreate):
+    """Create a new medical documentation session"""
+    session = Session(**session_data.model_dump())
+    doc = serialize_session(session.model_dump())
+    await db.sessions.insert_one(doc)
+    return session
+
+@api_router.get("/sessions", response_model=List[Session])
+async def get_sessions():
+    """Get all sessions"""
+    sessions = await db.sessions.find({}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return [deserialize_session(s) for s in sessions]
+
+@api_router.get("/sessions/{session_id}", response_model=Session)
+async def get_session(session_id: str):
+    """Get a specific session"""
+    session = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return deserialize_session(session)
+
+@api_router.delete("/sessions/{session_id}")
+async def delete_session(session_id: str):
+    """Delete a session"""
+    result = await db.sessions.delete_one({"id": session_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"message": "Session deleted successfully"}
+
+@api_router.post("/sessions/{session_id}/upload-audio")
+async def upload_audio(session_id: str, file: UploadFile = File(...)):
+    """Upload audio file to a session"""
+    # Validate session exists
+    session = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
     
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
+    # Validate file type
+    allowed_extensions = {'.wav', '.mp3', '.mp4', '.m4a', '.flac', '.ogg', '.webm'}
+    file_ext = Path(file.filename).suffix.lower()
+    if file_ext not in allowed_extensions:
+        raise HTTPException(status_code=400, detail=f"Invalid file type. Allowed: {', '.join(allowed_extensions)}")
     
-    return status_checks
+    # Save file
+    filename = f"{session_id}{file_ext}"
+    file_path = UPLOAD_DIR / filename
+    
+    async with aiofiles.open(file_path, 'wb') as f:
+        content = await file.read()
+        await f.write(content)
+    
+    # Update session
+    await db.sessions.update_one(
+        {"id": session_id},
+        {"$set": {
+            "audio_filename": filename,
+            "status": "audio_uploaded",
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }}
+    )
+    
+    return {"message": "Audio uploaded successfully", "filename": filename}
+
+@api_router.post("/sessions/{session_id}/process")
+async def process_session(session_id: str):
+    """Process the audio and generate all medical documentation"""
+    # Get session
+    session = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    if not session.get("audio_filename"):
+        raise HTTPException(status_code=400, detail="No audio file uploaded")
+    
+    # Update status to processing
+    await db.sessions.update_one(
+        {"id": session_id},
+        {"$set": {"status": "processing", "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    try:
+        file_path = str(UPLOAD_DIR / session["audio_filename"])
+        language = session.get("language", "en")
+        
+        # Step 1: Transcribe audio
+        logger.info(f"Transcribing audio for session {session_id}")
+        transcript = await transcribe_audio_with_gemini(file_path, language)
+        
+        # Step 2: Generate SOAP note
+        logger.info(f"Generating SOAP note for session {session_id}")
+        soap_note = await generate_soap_note(transcript, language)
+        
+        # Step 3: Generate differential diagnoses
+        logger.info(f"Generating diagnoses for session {session_id}")
+        diagnoses = await generate_diagnoses(transcript, soap_note)
+        
+        # Step 4: Check drug interactions
+        logger.info(f"Checking drug interactions for session {session_id}")
+        drug_interactions = await check_drug_interactions(soap_note)
+        
+        # Step 5: Generate clinical summary
+        logger.info(f"Generating clinical summary for session {session_id}")
+        clinical_summary = await generate_clinical_summary(transcript, soap_note, diagnoses)
+        
+        # Update session with results
+        await db.sessions.update_one(
+            {"id": session_id},
+            {"$set": {
+                "transcript": [seg.model_dump() for seg in transcript],
+                "soap_note": soap_note.model_dump(),
+                "diagnoses": [d.model_dump() for d in diagnoses],
+                "drug_interactions": [di.model_dump() for di in drug_interactions],
+                "clinical_summary": clinical_summary,
+                "status": "completed",
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+        
+        # Return updated session
+        updated_session = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+        return deserialize_session(updated_session)
+        
+    except Exception as e:
+        logger.error(f"Processing error for session {session_id}: {e}")
+        await db.sessions.update_one(
+            {"id": session_id},
+            {"$set": {"status": "error", "updated_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.post("/transcribe-text")
+async def transcribe_text_input(text: str = Form(...), language: str = Form("en")):
+    """Process text input directly (for demo purposes)"""
+    try:
+        chat = LlmChat(
+            api_key=GEMINI_API_KEY,
+            session_id=f"text-{uuid.uuid4()}",
+            system_message="""You are an expert medical conversation analyzer. Parse the given text as a medical conversation between a doctor and patient."""
+        ).with_model("gemini", "gemini-2.5-flash")
+
+        message = UserMessage(
+            text=f"""Parse this medical conversation text and identify speakers (Doctor and Patient):
+
+{text}
+
+Return as JSON array:
+[
+  {{"speaker": "Doctor", "text": "...", "timestamp": "00:00"}},
+  {{"speaker": "Patient", "text": "...", "timestamp": "00:05"}}
+]"""
+        )
+
+        response = await chat.send_message(message)
+        
+        cleaned_response = response.strip()
+        if cleaned_response.startswith("```"):
+            cleaned_response = cleaned_response.split("```")[1]
+            if cleaned_response.startswith("json"):
+                cleaned_response = cleaned_response[4:]
+        cleaned_response = cleaned_response.strip()
+        
+        transcript_data = json.loads(cleaned_response)
+        transcript = [TranscriptSegment(**seg) for seg in transcript_data]
+        
+        # Generate all documentation
+        soap_note = await generate_soap_note(transcript, language)
+        diagnoses = await generate_diagnoses(transcript, soap_note)
+        drug_interactions = await check_drug_interactions(soap_note)
+        clinical_summary = await generate_clinical_summary(transcript, soap_note, diagnoses)
+        
+        return {
+            "transcript": [seg.model_dump() for seg in transcript],
+            "soap_note": soap_note.model_dump(),
+            "diagnoses": [d.model_dump() for d in diagnoses],
+            "drug_interactions": [di.model_dump() for di in drug_interactions],
+            "clinical_summary": clinical_summary
+        }
+        
+    except Exception as e:
+        logger.error(f"Text processing error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 # Include the router in the main app
 app.include_router(api_router)
@@ -76,13 +563,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
