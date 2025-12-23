@@ -102,7 +102,7 @@
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
 
-user_problem_statement: "Integrate AWS Transcribe for speech-to-text transcription only, keeping all other services (SOAP, diagnosis, drug interactions, summaries) with Gemini"
+user_problem_statement: "Integrate AWS Transcribe for speech-to-text transcription only, keeping all other services (SOAP, diagnosis, drug interactions, summaries) with Gemini. Store all AI-generated files (transcripts, SOAP notes, diagnoses, drug interactions, clinical summaries) in S3."
 
 backend:
   - task: "AWS Environment Configuration"
@@ -129,6 +129,30 @@ backend:
         agent: "main"
         comment: "Implemented transcribe_audio_with_aws() function that uploads audio to S3, uses AWS Transcribe Medical for transcription, polls for completion, parses results, and uses Gemini for speaker identification"
 
+  - task: "S3 Storage Integration"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Implemented S3 storage for all AI-generated content: transcripts, SOAP notes, diagnoses, drug interactions, and clinical summaries. Added helper functions upload_to_s3(), upload_json_to_s3(), and upload_text_to_s3(). Each generated file is uploaded to S3 with structured paths: sessions/{session_id}/{file_type}"
+
+  - task: "Session Model Update"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Updated Session model to include S3 keys: s3_transcript_key, s3_soap_note_key, s3_diagnoses_key, s3_drug_interactions_key, s3_clinical_summary_key. Content is stored both in MongoDB and S3 for backward compatibility"
+
   - task: "Process Endpoint Update"
     implemented: true
     working: true
@@ -139,7 +163,31 @@ backend:
     status_history:
       - working: true
         agent: "main"
-        comment: "Updated /api/sessions/{session_id}/process endpoint to use AWS Transcribe instead of Gemini for audio transcription"
+        comment: "Updated /api/sessions/{session_id}/process endpoint to use AWS Transcribe for audio transcription and upload all generated content (transcript, SOAP note, diagnoses, drug interactions, clinical summary) to S3 after generation"
+
+  - task: "S3 File Retrieval Endpoint"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Added GET /api/sessions/{session_id}/s3-file/{file_type} endpoint to retrieve specific files from S3. Supports file types: transcript, soap_note, diagnoses, drug_interactions, clinical_summary"
+
+  - task: "Delete Session Enhancement"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Enhanced DELETE /api/sessions/{session_id} endpoint to also delete all associated S3 files (transcript, SOAP note, diagnoses, drug interactions, clinical summary, and audio) when a session is deleted"
 
   - task: "Health Check Endpoint"
     implemented: true
@@ -167,18 +215,21 @@ backend:
 
 metadata:
   created_by: "main_agent"
-  version: "1.0"
+  version: "2.0"
   test_sequence: 0
   run_ui: false
 
 test_plan:
   current_focus:
+    - "S3 Storage Integration"
     - "AWS Transcribe Integration"
     - "Process Endpoint Update"
+    - "S3 File Retrieval Endpoint"
+    - "Delete Session Enhancement"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 agent_communication:
   - agent: "main"
-    message: "Successfully integrated AWS Transcribe for speech-to-text transcription. The system now uses a hybrid approach: AWS Transcribe Medical for audio transcription, and Gemini for speaker parsing and all other medical AI features (SOAP notes, diagnoses, drug interactions, clinical summaries). Backend is running successfully with both services configured."
+    message: "Successfully integrated AWS Transcribe for speech-to-text transcription and S3 storage for all AI-generated files. The system now uses a hybrid approach: AWS Transcribe Medical for audio transcription, S3 for persistent storage of all generated content (transcripts, SOAP notes, diagnoses, drug interactions, clinical summaries), and Gemini for speaker parsing and all other medical AI features. All content is stored both in MongoDB (for backward compatibility and quick access) and in S3 (for persistent storage and backup). Added endpoints to retrieve files from S3 and enhanced delete to clean up S3 files. Backend is running successfully with all services configured."
