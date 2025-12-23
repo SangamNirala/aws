@@ -30,6 +30,32 @@ db = client[os.environ['DB_NAME']]
 # Gemini API Key
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
 
+# AWS Configuration
+AWS_ACCESS_KEY_ID = os.environ.get('AWS_ACCESS_KEY_ID', '')
+AWS_SECRET_ACCESS_KEY = os.environ.get('AWS_SECRET_ACCESS_KEY', '')
+AWS_DEFAULT_REGION = os.environ.get('AWS_DEFAULT_REGION', 'us-east-1')
+AWS_TRANSCRIBE_REGION = os.environ.get('AWS_TRANSCRIBE_REGION', 'us-east-1')
+S3_BUCKET_NAME = os.environ.get('S3_BUCKET_NAME', '')
+S3_KMS_KEY_ID = os.environ.get('S3_KMS_KEY_ID', '')
+TRANSCRIBE_LANGUAGE_CODE = os.environ.get('TRANSCRIBE_LANGUAGE_CODE', 'en-US')
+TRANSCRIBE_MEDICAL_TYPE = os.environ.get('TRANSCRIBE_MEDICAL_TYPE', 'CONVERSATION')
+TRANSCRIBE_SPECIALTY = os.environ.get('TRANSCRIBE_SPECIALTY', 'PRIMARYCARE')
+
+# Initialize AWS clients
+s3_client = boto3.client(
+    's3',
+    aws_access_key_id=AWS_ACCESS_KEY_ID,
+    aws_secret_access_key=AWS_SECRET_ACCESS_KEY,
+    region_name=AWS_DEFAULT_REGION
+)
+
+transcribe_client = boto3.client(
+    'transcribe',
+    aws_access_key_id=AWS_ACCESS_KEY_ID,
+    aws_secret_access_key=AWS_SECRET_ACCESS_KEY,
+    region_name=AWS_TRANSCRIBE_REGION
+)
+
 # Create the main app
 app = FastAPI(title="MediScribe AI API")
 
