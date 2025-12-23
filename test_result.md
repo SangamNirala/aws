@@ -209,15 +209,15 @@ metadata:
 
 test_plan:
   current_focus:
+    - "Gemini Transcription Integration"
     - "S3 Storage Integration"
-    - "AWS Transcribe Integration"
     - "Process Endpoint Update"
+    - "Gemini Services (SOAP, Diagnoses, Drug Interactions, Summaries, Transcription)"
     - "S3 File Retrieval Endpoint"
-    - "Delete Session Enhancement"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 agent_communication:
   - agent: "main"
-    message: "Successfully integrated AWS Transcribe for speech-to-text transcription and S3 storage for all AI-generated files. The system now uses a hybrid approach: AWS Transcribe Medical for audio transcription, S3 for persistent storage of all generated content (transcripts, SOAP notes, diagnoses, drug interactions, clinical summaries), and Gemini for speaker parsing and all other medical AI features. All content is stored both in MongoDB (for backward compatibility and quick access) and in S3 (for persistent storage and backup). Added endpoints to retrieve files from S3 and enhanced delete to clean up S3 files. Backend is running successfully with all services configured."
+    message: "Switched from AWS Transcribe to Gemini for audio transcription. The system now uses Gemini for ALL AI features: audio transcription (with multimodal capabilities), speaker identification, SOAP notes, diagnoses, drug interactions, and clinical summaries. S3 storage remains intact for all generated content. Updated health check endpoint to reflect Gemini and S3 configuration. Ready for backend testing."
