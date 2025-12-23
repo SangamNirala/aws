@@ -179,15 +179,15 @@ backend:
 
   - task: "Health Check Endpoint"
     implemented: true
-    working: true
+    working: "NA"
     file: "backend/server.py"
     stuck_count: 0
     priority: "medium"
     needs_retesting: false
     status_history:
-      - working: true
+      - working: "NA"
         agent: "main"
-        comment: "Updated health check to show both Gemini and AWS Transcribe configuration status"
+        comment: "Updated health check to show Gemini and S3 configuration status"
 
   - task: "Gemini Services (SOAP, Diagnoses, Drug Interactions, Summaries)"
     implemented: true
