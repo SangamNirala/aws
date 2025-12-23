@@ -189,17 +189,17 @@ backend:
         agent: "main"
         comment: "Updated health check to show Gemini and S3 configuration status"
 
-  - task: "Gemini Services (SOAP, Diagnoses, Drug Interactions, Summaries)"
+  - task: "Gemini Services (SOAP, Diagnoses, Drug Interactions, Summaries, Transcription)"
     implemented: true
     working: "NA"
     file: "backend/server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: false
+    needs_retesting: true
     status_history:
       - working: "NA"
         agent: "main"
-        comment: "All Gemini services remain unchanged and intact. Only transcription was switched to AWS Transcribe"
+        comment: "All services now use Gemini - including transcription, SOAP notes, diagnoses, drug interactions, and clinical summaries"
 
 metadata:
   created_by: "main_agent"
