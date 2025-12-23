@@ -143,15 +143,15 @@ backend:
 
   - task: "Process Endpoint Update"
     implemented: true
-    working: true
+    working: "NA"
     file: "backend/server.py"
     stuck_count: 0
     priority: "high"
     needs_retesting: true
     status_history:
-      - working: true
+      - working: "NA"
         agent: "main"
-        comment: "Updated /api/sessions/{session_id}/process endpoint to use AWS Transcribe for audio transcription and upload all generated content (transcript, SOAP note, diagnoses, drug interactions, clinical summary) to S3 after generation"
+        comment: "Updated /api/sessions/{session_id}/process endpoint to use Gemini for audio transcription and upload all generated content (transcript, SOAP note, diagnoses, drug interactions, clinical summary) to S3 after generation"
 
   - task: "S3 File Retrieval Endpoint"
     implemented: true
