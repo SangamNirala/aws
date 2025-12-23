@@ -215,6 +215,145 @@ Only return the JSON array, nothing else.""",
         logger.error(f"Transcription error: {e}")
         raise HTTPException(status_code=500, detail=f"Transcription failed: {str(e)}")
 
+# AWS Transcribe Integration
+async def transcribe_audio_with_aws(file_path: str, language: str = "en") -> List[TranscriptSegment]:
+    """Transcribe audio using AWS Transcribe Medical"""
+    try:
+        # Generate unique job name
+        job_name = f"mediscribe-{uuid.uuid4()}"
+        
+        # Upload file to S3
+        s3_key = f"audio-uploads/{job_name}{Path(file_path).suffix}"
+        logger.info(f"Uploading audio to S3: {s3_key}")
+        
+        with open(file_path, 'rb') as audio_file:
+            s3_client.upload_fileobj(
+                audio_file,
+                S3_BUCKET_NAME,
+                s3_key,
+                ExtraArgs={
+                    'ServerSideEncryption': 'aws:kms',
+                    'SSEKMSKeyId': S3_KMS_KEY_ID
+                }
+            )
+        
+        # Construct S3 URI
+        audio_uri = f"s3://{S3_BUCKET_NAME}/{s3_key}"
+        logger.info(f"Starting AWS Transcribe Medical job: {job_name}")
+        
+        # Determine media format
+        ext = Path(file_path).suffix.lower()
+        media_format_map = {
+            '.wav': 'wav',
+            '.mp3': 'mp3',
+            '.mp4': 'mp4',
+            '.m4a': 'mp4',
+            '.flac': 'flac',
+            '.ogg': 'ogg',
+            '.webm': 'webm'
+        }
+        media_format = media_format_map.get(ext, 'wav')
+        
+        # Start transcription job
+        transcribe_client.start_medical_transcription_job(
+            MedicalTranscriptionJobName=job_name,
+            LanguageCode=TRANSCRIBE_LANGUAGE_CODE,
+            MediaFormat=media_format,
+            Media={'MediaFileUri': audio_uri},
+            OutputBucketName=S3_BUCKET_NAME,
+            OutputKey=f"transcriptions/{job_name}.json",
+            Specialty=TRANSCRIBE_SPECIALTY,
+            Type=TRANSCRIBE_MEDICAL_TYPE
+        )
+        
+        # Poll for completion
+        max_tries = 60  # 5 minutes timeout
+        poll_interval = 5  # seconds
+        
+        for i in range(max_tries):
+            response = transcribe_client.get_medical_transcription_job(
+                MedicalTranscriptionJobName=job_name
+            )
+            status = response['MedicalTranscriptionJob']['TranscriptionJobStatus']
+            
+            if status == 'COMPLETED':
+                logger.info(f"Transcription job completed: {job_name}")
+                break
+            elif status == 'FAILED':
+                failure_reason = response['MedicalTranscriptionJob'].get('FailureReason', 'Unknown error')
+                raise Exception(f"Transcription job failed: {failure_reason}")
+            
+            logger.info(f"Transcription job status: {status}. Waiting...")
+            await asyncio.sleep(poll_interval)
+        else:
+            raise Exception("Transcription job timed out")
+        
+        # Download transcription result from S3
+        transcript_key = f"transcriptions/{job_name}.json"
+        transcript_obj = s3_client.get_object(Bucket=S3_BUCKET_NAME, Key=transcript_key)
+        transcript_data = json.loads(transcript_obj['Body'].read().decode('utf-8'))
+        
+        # Parse AWS Transcribe output and convert to our format
+        segments = []
+        
+        # AWS Transcribe Medical returns transcripts in results
+        if 'results' in transcript_data and 'transcripts' in transcript_data['results']:
+            full_transcript = transcript_data['results']['transcripts'][0]['transcript']
+            
+            # For medical conversations, we'll use Gemini to parse speakers
+            # since AWS Transcribe Medical doesn't provide speaker diarization by default
+            logger.info("Using Gemini to parse speakers from AWS transcription")
+            
+            chat = LlmChat(
+                api_key=GEMINI_API_KEY,
+                session_id=f"speaker-parse-{uuid.uuid4()}",
+                system_message="""You are a medical transcription analyst. Parse the transcript and identify speakers (Doctor and Patient).
+Return ONLY valid JSON array."""
+            ).with_model("gemini", "gemini-2.5-flash")
+            
+            message = UserMessage(
+                text=f"""Parse this medical conversation transcript and identify speakers (Doctor and Patient):
+
+{full_transcript}
+
+Return as JSON array:
+[
+  {{"speaker": "Doctor", "text": "...", "timestamp": "00:00"}},
+  {{"speaker": "Patient", "text": "...", "timestamp": "00:05"}}
+]
+
+Only return the JSON array, no other text."""
+            )
+            
+            response = await chat.send_message(message)
+            
+            # Clean and parse response
+            cleaned_response = response.strip()
+            if cleaned_response.startswith("```"):
+                cleaned_response = cleaned_response.split("```")[1]
+                if cleaned_response.startswith("json"):
+                    cleaned_response = cleaned_response[4:]
+            cleaned_response = cleaned_response.strip()
+            
+            parsed_segments = json.loads(cleaned_response)
+            segments = [TranscriptSegment(**seg) for seg in parsed_segments]
+        
+        # Cleanup: Delete files from S3
+        try:
+            s3_client.delete_object(Bucket=S3_BUCKET_NAME, Key=s3_key)
+            s3_client.delete_object(Bucket=S3_BUCKET_NAME, Key=transcript_key)
+        except Exception as cleanup_error:
+            logger.warning(f"S3 cleanup error: {cleanup_error}")
+        
+        return segments
+        
+    except ClientError as e:
+        logger.error(f"AWS error during transcription: {e}")
+        raise HTTPException(status_code=500, detail=f"AWS Transcribe error: {str(e)}")
+    except Exception as e:
+        logger.error(f"Transcription error: {e}")
+        raise HTTPException(status_code=500, detail=f"Transcription failed: {str(e)}")
+
 async def generate_soap_note(transcript: List[TranscriptSegment], language: str = "en") -> SOAPNote:
     """Generate SOAP note from transcript using Gemini"""
     try:
