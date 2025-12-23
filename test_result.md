@@ -101,3 +101,84 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: "Integrate AWS Transcribe for speech-to-text transcription only, keeping all other services (SOAP, diagnosis, drug interactions, summaries) with Gemini"
+
+backend:
+  - task: "AWS Environment Configuration"
+    implemented: true
+    working: true
+    file: "backend/.env"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Added all AWS credentials and configuration variables including S3, Transcribe, Bedrock, HealthLake, and OpenSearch settings"
+
+  - task: "AWS Transcribe Integration"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Implemented transcribe_audio_with_aws() function that uploads audio to S3, uses AWS Transcribe Medical for transcription, polls for completion, parses results, and uses Gemini for speaker identification"
+
+  - task: "Process Endpoint Update"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Updated /api/sessions/{session_id}/process endpoint to use AWS Transcribe instead of Gemini for audio transcription"
+
+  - task: "Health Check Endpoint"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Updated health check to show both Gemini and AWS Transcribe configuration status"
+
+  - task: "Gemini Services (SOAP, Diagnoses, Drug Interactions, Summaries)"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "All Gemini services remain unchanged and intact. Only transcription was switched to AWS Transcribe"
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 0
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "AWS Transcribe Integration"
+    - "Process Endpoint Update"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Successfully integrated AWS Transcribe for speech-to-text transcription. The system now uses a hybrid approach: AWS Transcribe Medical for audio transcription, and Gemini for speaker parsing and all other medical AI features (SOAP notes, diagnoses, drug interactions, clinical summaries). Backend is running successfully with both services configured."
