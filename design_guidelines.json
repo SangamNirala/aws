@@ -1,0 +1,168 @@
+{
+  "brand": {
+    "name": "MediScribe AI",
+    "tagline": "Giving doctors their time back, one conversation at a time",
+    "tone": "Clinical, Trustworthy, Efficient, Advanced",
+    "archetype": "The Invisible Scribe"
+  },
+  "typography": {
+    "headings": {
+      "family": "Manrope",
+      "weights": ["600", "700", "800"],
+      "usage": "Use for all section headers, modal titles, and hero text. Tracking tight (-0.02em)."
+    },
+    "body": {
+      "family": "Inter",
+      "weights": ["400", "500"],
+      "usage": "Use for dense medical notes, transcripts, and UI labels. High legibility focus."
+    },
+    "mono": {
+      "family": "JetBrains Mono",
+      "usage": "Use for drug dosages, time-stamps, and confidence scores."
+    }
+  },
+  "colors": {
+    "palette": {
+      "primary": {
+        "DEFAULT": "#0F172A",
+        "foreground": "#F8FAFC",
+        "description": "Deep Slate (Slate 900) - The foundation of trust."
+      },
+      "secondary": {
+        "DEFAULT": "#334155",
+        "foreground": "#F8FAFC",
+        "description": "Muted Slate (Slate 700) - For secondary surfaces."
+      },
+      "accent": {
+        "DEFAULT": "#06B6D4",
+        "foreground": "#0F172A",
+        "description": "Surgical Cyan (Cyan 500) - The 'AI' active state. Use sparingly for high-impact actions."
+      },
+      "medical_teal": {
+        "DEFAULT": "#0D9488",
+        "foreground": "#FFFFFF",
+        "description": "Clinical Teal (Teal 600) - For 'Success', 'Safe', and 'Verified' states."
+      },
+      "alert": {
+        "DEFAULT": "#EF4444",
+        "foreground": "#FFFFFF",
+        "description": "Emergency Red - For drug interactions and critical alerts."
+      },
+      "background": {
+        "light": "#F8FAFC",
+        "dark": "#020617"
+      }
+    },
+    "gradients": {
+      "hero_glow": "radial-gradient(circle at 50% 0%, rgba(6,182,212,0.15) 0%, rgba(15,23,42,0) 70%)",
+      "active_recording": "linear-gradient(90deg, #06B6D4 0%, #2DD4BF 100%)"
+    }
+  },
+  "visual_enhancers": {
+    "glassmorphism": {
+      "style": "backdrop-blur-xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/50 dark:border-slate-700/50",
+      "usage": "Sticky headers, floating action panels, and modal overlays."
+    },
+    "borders": {
+      "subtle": "border-slate-200 dark:border-slate-800",
+      "active": "border-cyan-500/50 ring-2 ring-cyan-500/20"
+    },
+    "shadows": {
+      "card": "0 4px 6px -1px rgba(15, 23, 42, 0.05), 0 2px 4px -1px rgba(15, 23, 42, 0.03)",
+      "float": "0 20px 25px -5px rgba(15, 23, 42, 0.1), 0 10px 10px -5px rgba(15, 23, 42, 0.04)"
+    }
+  },
+  "layout_strategies": {
+    "dashboard": {
+      "type": "The Control Room",
+      "grid": "grid-cols-12 gap-4",
+      "structure": [
+        "Sidebar (Navigation): col-span-1 md:col-span-2",
+        "Main Stage (Transcript/Input): col-span-11 md:col-span-6",
+        "Context Panel (SOAP/Diagnosis): col-span-12 md:col-span-4"
+      ]
+    },
+    "landing": {
+      "type": "The Tetris Grid",
+      "grid": "grid-cols-1 md:grid-cols-12 gap-8",
+      "hero_section": "col-span-full min-h-[80vh] flex items-center justify-center relative overflow-hidden"
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-6 rounded-md font-medium transition-all shadow-sm hover:shadow-md",
+      "accent": "bg-accent text-accent-foreground hover:bg-accent/90 h-10 px-6 rounded-md font-bold tracking-wide shadow-[0_0_15px_rgba(6,182,212,0.3)] hover:shadow-[0_0_25px_rgba(6,182,212,0.5)]",
+      "ghost": "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400"
+    },
+    "cards": {
+      "base": "bg-card text-card-foreground rounded-xl border shadow-sm p-6",
+      "interactive": "hover:border-accent/50 transition-colors cursor-pointer group"
+    },
+    "inputs": {
+      "style": "bg-transparent border-input focus:border-accent focus:ring-accent/20 rounded-md h-10"
+    },
+    "waveform": {
+      "description": "A living, breathing visualization of audio.",
+      "implementation": "Use a canvas or multiple div bars animating height based on mock audio data. Color: Gradient from Cyan to Teal."
+    }
+  },
+  "image_urls": {
+    "hero_background": {
+      "url": "https://images.pexels.com/photos/25626587/pexels-photo-25626587.jpeg",
+      "alt": "Abstract Medical DNA Technology",
+      "usage": "Hero section background with heavy overlay (opacity 10-20%)"
+    },
+    "doctor_showcase": {
+      "url": "https://images.unsplash.com/photo-1706065264583-55f1a8549769?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzR8MHwxfHNlYXJjaHwxfHxkb2N0b3IlMjB1c2luZyUyMHRhYmxldCUyMG1vZGVybiUyMGhvc3BpdGFsfGVufDB8fHxibHVlfDE3NjY0NzQ4MTN8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Doctor using tablet in modern hospital",
+      "usage": "Feature section: 'Designed for the modern workflow'"
+    },
+    "trust_badge": {
+      "url": "https://images.unsplash.com/photo-1612636321938-2a60d4febfae?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzR8MHwxfHNlYXJjaHwyfHxkb2N0b3IlMjB1c2luZyUyMHRhYmxldCUyMG1vZGVybiUyMGhvc3BpdGFsfGVufDB8fHxibHVlfDE3NjY0NzQ4MTN8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Doctor pointing forward",
+      "usage": "Testimonial or 'Trusted by' section"
+    }
+  },
+  "icons": {
+    "library": "lucide-react",
+    "preferred_set": ["Stethoscope", "Activity", "Mic", "FileText", "Brain", "ShieldCheck", "Zap", "Clock"]
+  },
+  "motion": {
+    "transitions": "transition-all duration-200 ease-out",
+    "hover_lift": "hover:-translate-y-1 hover:shadow-lg",
+    "page_enter": "animate-in fade-in slide-in-from-bottom-4 duration-500"
+  },
+  "accessibility": {
+    "contrast_check": "Ensure all text on 'Medical Teal' backgrounds is White. Text on 'Surgical Cyan' must be Dark Slate.",
+    "focus_states": "Visible ring-2 ring-offset-2 ring-accent",
+    "reduced_motion": "Respect prefers-reduced-motion media query"
+  },
+  "instructions_to_main_agent": [
+    "Implement the 'Control Room' grid for the main dashboard. It must feel dense but organized.",
+    "Use the 'Surgical Cyan' (#06B6D4) ONLY for AI-related actions (Generate, Analyze, Record). Use 'Medical Teal' (#0D9488) for static success states.",
+    "The Waveform visualization is critical. Do not just put a static image. Create a CSS animation or use a library to simulate a live recording state.",
+    "Ensure the 'SOAP Notes' section uses a monospace font for the actual content to simulate a medical record feel.",
+    "For the Landing Page, use the 'Abstract DNA' image as a subtle background texture behind the hero text.",
+    "Strictly follow the 'Manrope' for headings and 'Inter' for body rule."
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "Dark colors look good when used independently without gradients. DO NOT use dark colors as gradients",
+    "Don't make generic centered layouts, simplistic gradients, and uniform styling.",
+    "Create depth through layered design elements with z-index hierarchy",
+    "Use glass-morphism effects with backdrop filters (12-24px blur)",
+    "You MUST NOT apply universal transition. Eg: transition: all. This results in breaking transforms. Always add transitions for specific interactive elements like button, input excluding transforms",
+    "You MUST NOT center align the app container, ie do not add .App { text-align: center; } in the css file. This disrupts the human natural reading flow of text",
+    "Always use modern button styles like pill-shaped, or sharp button with interaction animations & color relevant to the app style",
+    "NEVER: use AI assistant Emoji characters like 🤖🧠💭💡🔮🎯📚🎭🎬🎪🎉🎊🎁🎀🎂🍰🎈🎨🎰💰💵💳🏦💎🪙💸🤑📊📈📉💹🔢🏆🥇 etc for icons.",
+    "Every interaction needs micro-animations - hover states, transitions, parallax effects, and entrance animations. Static = dead.",
+    "Use 2-3x more spacing than feels comfortable. Cramped designs look cheap.",
+    "Subtle grain textures, noise overlays, custom cursors, selection states, and loading animations: separates good from extraordinary.",
+    "Main agent relies on these image URLs. Missing categories (especially sponsor logos) = main agent will use placeholder text which is FORBIDDEN",
+    "Prioritize using pre-existing components from src/components/ui when applicable",
+    "Create new components that match the style and conventions of existing components when needed",
+    "Examine existing components to understand the project's component patterns before creating new ones",
+    "Components MUST use named exports (export const ComponentName = ...)",
+    "Pages MUST use default exports (export default function PageName() {...})",
+    "Use sonner for toasts. Sonner component are located in /app/src/components/ui/sonner.tsx"
+  ]
+}
