@@ -733,9 +733,9 @@ async def process_session(session_id: str):
         file_path = str(UPLOAD_DIR / session["audio_filename"])
         language = session.get("language", "en")
         
-        # Step 1: Transcribe audio using AWS Transcribe
-        logger.info(f"Transcribing audio for session {session_id} using AWS Transcribe")
-        transcript = await transcribe_audio_with_aws(file_path, language)
+        # Step 1: Transcribe audio using Gemini
+        logger.info(f"Transcribing audio for session {session_id} using Gemini")
+        transcript = await transcribe_audio_with_gemini(file_path, language)
         
         # Upload transcript to S3
         transcript_s3_key = f"sessions/{session_id}/transcript.json"
