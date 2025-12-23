@@ -573,7 +573,7 @@ async def health_check():
     return {
         "status": "healthy", 
         "gemini_configured": bool(GEMINI_API_KEY),
-        "aws_transcribe_configured": bool(AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY and S3_BUCKET_NAME)
+        "s3_configured": bool(AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY and S3_BUCKET_NAME)
     }
 
 @api_router.post("/sessions", response_model=Session)
